@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interview Coach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ---------- design tokens ---------- */
+  :root {
+    --ink-0: #0d1219;   /* page */
+    --ink-1: #151c26;   /* panels */
+    --ink-2: #1e2836;   /* inputs, raised */
+    --line:  #2a3648;
+    --text:  #dce4f0;
+    --muted: #8291a6;
+    --amber: #e5a94e;   /* the interviewer's voice + primary actions */
+    --blue:  #7fa3e8;   /* the candidate + the stage rail */
+    --green: #6fbf8f;
+    --red:   #e07a6b;
+    --radius: 10px;
+    --display: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
+    --body: "Inter", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--ink-0); color: var(--text); font: 15px/1.55 var(--body); }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); border-radius: var(--radius);
+           background: var(--ink-2); color: var(--text); padding: 8px 16px; }
+  button.primary { background: var(--amber); border-color: var(--amber); color: #201607; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-within {
+    outline: 2px solid var(--blue); outline-offset: 2px; }
+  input, textarea { background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--radius);
+                    color: var(--text); padding: 9px 12px; width: 100%; }
+  .hidden { display: none !important; }
+  .eyebrow { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- auth ---------- */
+  #auth-view { min-height: 100%; display: grid; place-items: center; padding: 24px; }
+  .card { background: var(--ink-1); border: 1px solid var(--line); border-radius: 14px;
+          padding: 34px; width: min(400px, 100%); }
+  .wordmark { font: 700 30px/1.15 var(--display); margin-bottom: 4px; }
+  .wordmark em { font-style: normal; color: var(--amber); }
+  .card p.sub { color: var(--muted); margin-bottom: 24px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; margin-bottom: 5px; color: var(--muted); font-size: 13px; }
+  .switch-line { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .switch-line a { color: var(--blue); cursor: pointer; }
+
+  /* ---------- shell ---------- */
+  #shell { display: none; height: 100vh; flex-direction: column; }
+  header { padding: 12px 20px 0; border-bottom: 1px solid var(--line); background: var(--ink-1); }
+  .header-row { display: flex; align-items: center; gap: 16px; }
+  .header-row .wordmark { font-size: 19px; margin: 0; }
+  .header-row .spacer { flex: 1; }
+  .header-row .who { color: var(--muted); font-size: 13px; }
+
+  /* ---------- the signature: the state machine, made visible ---------- */
+  #stage-rail { display: flex; align-items: flex-start; gap: 0; padding: 16px 4px 14px; overflow-x: auto; }
+  .stage { flex: 1; min-width: 74px; display: flex; flex-direction: column; align-items: center; gap: 7px;
+           position: relative; }
+  .stage::before { /* connecting line */
+    content: ""; position: absolute; top: 8px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+  .stage:first-child::before { display: none; }
+  .stage.done::before { background: var(--blue); }
+  .stage .dot { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--line);
+                background: var(--ink-1); position: relative; z-index: 1; transition: all .25s; }
+  .stage.done .dot { background: var(--blue); border-color: var(--blue); }
+  .stage.now .dot { border-color: var(--amber); background: var(--amber);
+                    box-shadow: 0 0 0 4px rgba(229,169,78,.22); }
+  .stage span { font: 500 9.5px/1.2 var(--mono); letter-spacing: .08em; color: var(--muted);
+                text-align: center; text-transform: uppercase; }
+  .stage.now span { color: var(--amber); }
+  .stage.done span { color: var(--blue); }
+  @media (prefers-reduced-motion: reduce) { .stage .dot { transition: none; } }
+
+  /* ---------- main two-pane room ---------- */
+  main { flex: 1; display: grid; grid-template-columns: minmax(340px, 46%) 1fr; min-height: 0; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+  .pane { display: flex; flex-direction: column; min-height: 0; }
+  .pane + .pane { border-left: 1px solid var(--line); }
+  .pane-head { padding: 10px 16px; border-bottom: 1px solid var(--line); display: flex;
+               align-items: center; gap: 10px; background: var(--ink-1); }
+  .pane-head .spacer { flex: 1; }
+
+  /* chat */
+  #chat { flex: 1; overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: var(--radius); white-space: pre-wrap; }
+  .msg.interviewer { align-self: flex-start; background: var(--ink-1); border: 1px solid var(--line);
+                     border-left: 3px solid var(--amber); }
+  .msg.candidate { align-self: flex-end; background: #1c2a42; border: 1px solid #2c3f60; }
+  .msg.system { align-self: stretch; max-width: 100%; font: 12.5px/1.6 var(--mono); color: var(--muted);
+                background: var(--ink-1); border: 1px dashed var(--line); }
+  .msg .tag { display: block; font: 500 10px/1 var(--mono); letter-spacing: .12em;
+              text-transform: uppercase; margin-bottom: 6px; }
+  .msg.interviewer .tag { color: var(--amber); } .msg.candidate .tag { color: var(--blue); }
+  #composer { padding: 12px 16px; border-top: 1px solid var(--line); background: var(--ink-1); }
+  #composer textarea { resize: none; height: 74px; font-family: var(--body); }
+  .composer-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  .advance-label { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted);
+                   user-select: none; cursor: pointer; }
+  .advance-label input { width: auto; }
+
+  /* editor */
+  #editor { flex: 1; width: 100%; border: 0; border-radius: 0; background: #10161f;
+            font: 13.5px/1.65 var(--mono); padding: 16px; resize: none; tab-size: 4; }
+  #run-output { max-height: 32%; overflow-y: auto; border-top: 1px solid var(--line);
+                font: 12.5px/1.7 var(--mono); padding: 12px 16px; background: var(--ink-1); }
+  #run-output .pass { color: var(--green); } #run-output .fail { color: var(--red); }
+
+  /* ---------- problems ---------- */
+  #problems-view { padding: 36px 24px; max-width: 880px; margin: 0 auto; width: 100%; overflow-y: auto; }
+  #problems-view h2 { font: 700 26px/1.2 var(--display); margin: 6px 0 22px; }
+  .problem-card { background: var(--ink-1); border: 1px solid var(--line); border-radius: var(--radius);
+                  padding: 18px 20px; margin-bottom: 12px; display: flex; align-items: center; gap: 16px; }
+  .problem-card .grow { flex: 1; }
+  .problem-card h3 { font: 600 16px/1.3 var(--display); }
+  .badges { margin-top: 5px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { font: 500 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+           border: 1px solid var(--line); border-radius: 20px; padding: 4px 9px; color: var(--muted); }
+  .badge.easy { color: var(--green); border-color: #2e4a3a; }
+  .badge.medium { color: var(--amber); border-color: #4a3d24; }
+  #progress-box { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 18px;
+                  color: var(--muted); font-size: 13.5px; }
+  #progress-box strong { color: var(--text); }
+
+  /* ---------- scorecard overlay ---------- */
+  #overlay { position: fixed; inset: 0; background: rgba(8,11,16,.78); display: grid;
+             place-items: center; padding: 24px; z-index: 10; }
+  #overlay .card { width: min(480px, 100%); }
+  .score-row { display: flex; justify-content: space-between; align-items: center;
+               padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .score-row .bars { display: flex; gap: 4px; }
+  .score-row .bar { width: 22px; height: 8px; border-radius: 3px; background: var(--ink-2); }
+  .score-row .bar.on { background: var(--blue); }
+  #score-feedback { margin-top: 16px; color: var(--muted); font-size: 13.5px; }
+
+  /* ---------- toast ---------- */
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+           background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--radius);
+           padding: 10px 18px; font-size: 13.5px; z-index: 20; }
+</style>
+</head>
+<body>
+
+<!-- ========== AUTH ========== -->
+<div id="auth-view">
+  <div class="card">
+    <div class="wordmark">Interview<em>Coach</em></div>
+    <p class="sub">Mock DSA interviews, driven stage by stage.</p>
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email"></div>
+    <div class="field"><label for="password">Password (8+ characters)</label><input id="password" type="password" autocomplete="current-password"></div>
+    <button class="primary" style="width:100%" onclick="submitAuth()" id="auth-btn">Log in</button>
+    <div class="switch-line" id="auth-switch">New here? <a onclick="toggleAuthMode()">Create an account</a></div>
+  </div>
+</div>
+
+<!-- ========== APP SHELL ========== -->
+<div id="shell">
+  <header>
+    <div class="header-row">
+      <div class="wordmark">Interview<em>Coach</em></div>
+      <span class="eyebrow" id="header-problem"></span>
+      <div class="spacer"></div>
+      <span class="who" id="who"></span>
+      <button id="end-btn" class="hidden" onclick="endInterview()">End interview</button>
+      <button onclick="logout()">Log out</button>
+    </div>
+    <div id="stage-rail" class="hidden"></div>
+  </header>
+
+  <!-- problem picker -->
+  <div id="problems-view">
+    <span class="eyebrow">Pick a problem</span>
+    <h2>What are we practicing today?</h2>
+    <div id="problem-list"></div>
+    <div id="progress-box"></div>
+  </div>
+
+  <!-- interview room -->
+  <main id="room" class="hidden">
+    <section class="pane">
+      <div class="pane-head"><span class="eyebrow">Interviewer</span></div>
+      <div id="chat"></div>
+      <div id="composer">
+        <textarea id="msg-input" placeholder="Explain your thinking out loud, like a real interview…"
+                  onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendTurn();}"></textarea>
+        <div class="composer-row">
+          <label class="advance-label"><input type="checkbox" id="wants-advance"> I'm ready for the next stage</label>
+          <div style="flex:1"></div>
+          <button class="primary" id="send-btn" onclick="sendTurn()">Send</button>
+        </div>
+      </div>
+    </section>
+    <section class="pane">
+      <div class="pane-head">
+        <span class="eyebrow">Your solution — Python, reads stdin / prints stdout</span>
+        <div class="spacer"></div>
+        <button id="run-btn" onclick="runCode()">Run tests</button>
+      </div>
+      <textarea id="editor" spellcheck="false"
+                onkeydown="if(event.key==='Tab'){event.preventDefault();insertTab(this);}"></textarea>
+      <div id="run-output" class="hidden"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ========== SCORECARD ========== -->
+<div id="overlay" class="hidden">
+  <div class="card">
+    <span class="eyebrow">Your scorecard</span>
+    <h2 style="font:700 24px/1.2 var(--display); margin:6px 0 14px">How it went</h2>
+    <div id="score-rows"></div>
+    <p id="score-feedback"></p>
+    <button class="primary" style="width:100%; margin-top:20px" onclick="backToProblems()">Back to problems</button>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+/* ============================================================
+   Tiny SPA, no framework. All app state lives in this object;
+   render functions read it and update the DOM. The auth token is
+   kept in localStorage so a page refresh doesn't log you out.
+   ============================================================ */
+const STAGES = ["CLARIFY","BRUTE_FORCE","BRUTE_COMPLEXITY","OPTIMIZE",
+                "OPTIMAL_COMPLEXITY","CODE","EDGE_CASES","DRY_RUN","WRAP_UP"];
+const STAGE_LABELS = ["Clarify","Brute force","Brute O( )","Optimize",
+                      "Optimal O( )","Code","Edge cases","Dry run","Wrap up"];
+
+const state = {
+  token: localStorage.getItem("token") || null,
+  email: localStorage.getItem("email") || "",
+  authMode: "login",          // or "register"
+  sessionId: null,
+  stage: null,
+};
+
+/* ---------- API helper: every call goes through here ---------- */
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    method: options.method || "GET",
+    headers: { "Content-Type": "application/json",
+               ...(state.token ? { Authorization: "Bearer " + state.token } : {}) },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (res.status === 401) { logout(); throw new Error("Please log in again."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+  return data;
+}
+
+function toast(text) {
+  const el = document.getElementById("toast");
+  el.textContent = text; el.classList.remove("hidden");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add("hidden"), 3500);
+}
+
+/* ---------- auth ---------- */
+function toggleAuthMode() {
+  state.authMode = state.authMode === "login" ? "register" : "login";
+  document.getElementById("auth-btn").textContent =
+    state.authMode === "login" ? "Log in" : "Create account";
+  document.getElementById("auth-switch").innerHTML = state.authMode === "login"
+    ? 'New here? <a onclick="toggleAuthMode()">Create an account</a>'
+    : 'Already registered? <a onclick="toggleAuthMode()">Log in</a>';
+}
+
+async function submitAuth() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  if (!email || password.length < 8) return toast("Enter an email and a password of 8+ characters.");
+  try {
+    const data = await api("/auth/" + state.authMode, { method: "POST", body: { email, password } });
+    state.token = data.token; state.email = email;
+    localStorage.setItem("token", data.token); localStorage.setItem("email", email);
+    enterApp();
+  } catch (e) { toast(e.message); }
+}
+
+function logout() {
+  localStorage.clear();
+  Object.assign(state, { token: null, sessionId: null, stage: null });
+  document.getElementById("shell").style.display = "none";
+  document.getElementById("auth-view").classList.remove("hidden");
+}
+
+function enterApp() {
+  document.getElementById("auth-view").classList.add("hidden");
+  document.getElementById("shell").style.display = "flex";
+  document.getElementById("who").textContent = state.email;
+  loadProblems();
+}
+
+/* ---------- problems + progress ---------- */
+async function loadProblems() {
+  showProblemsView();
+  try {
+    const problems = await api("/problems");
+    document.getElementById("problem-list").innerHTML = problems.map(p => `
+      <div class="problem-card">
+        <div class="grow">
+          <h3>${escapeHtml(p.title)}</h3>
+          <div class="badges">
+            <span class="badge ${p.difficulty}">${p.difficulty}</span>
+            ${p.topic_tags.map(t => `<span class="badge">${escapeHtml(t)}</span>`).join("")}
+          </div>
+        </div>
+        <button class="primary" onclick="startInterview('${p.id}')">Start</button>
+      </div>`).join("");
+
+    const prog = await api("/progress");
+    document.getElementById("progress-box").innerHTML = prog.sessions_completed === 0
+      ? "No completed sessions yet — your progress will show up here."
+      : `<strong>${prog.sessions_completed}</strong> session(s) completed · averages: ` +
+        Object.entries(prog.averages).map(([k, v]) => `${k.replace("_", " ")} <strong>${v}</strong>`).join(" · ") +
+        ` · focus next on <strong>${prog.weakest_area.replace("_", " ")}</strong>`;
+  } catch (e) { toast(e.message); }
+}
+
+function showProblemsView() {
+  document.getElementById("problems-view").classList.remove("hidden");
+  document.getElementById("room").classList.add("hidden");
+  document.getElementById("stage-rail").classList.add("hidden");
+  document.getElementById("end-btn").classList.add("hidden");
+  document.getElementById("header-problem").textContent = "";
+}
+
+/* ---------- the interview ---------- */
+async function startInterview(problemId) {
+  try {
+    const data = await api("/interview/start", { method: "POST", body: { problem_id: problemId } });
+    state.sessionId = data.session_id; state.stage = data.stage;
+    document.getElementById("problems-view").classList.add("hidden");
+    document.getElementById("room").classList.remove("hidden");
+    document.getElementById("stage-rail").classList.remove("hidden");
+    document.getElementById("end-btn").classList.remove("hidden");
+    document.getElementById("header-problem").textContent = data.problem.title;
+    document.getElementById("chat").innerHTML = "";
+    document.getElementById("editor").value = "# Read input with input(), print your answer.\n\n";
+    document.getElementById("run-output").classList.add("hidden");
+    renderStageRail();
+    addMessage("interviewer", data.message);
+  } catch (e) { toast(e.message); }
+}
+
+function renderStageRail() {
+  const nowIdx = STAGES.indexOf(state.stage);
+  document.getElementById("stage-rail").innerHTML = STAGES.map((s, i) => `
+    <div class="stage ${i < nowIdx ? "done" : ""} ${i === nowIdx ? "now" : ""}">
+      <div class="dot"></div><span>${STAGE_LABELS[i]}</span>
+    </div>`).join("");
+}
+
+function addMessage(role, text) {
+  const chat = document.getElementById("chat");
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  const tag = role === "interviewer" ? "Interviewer" : role === "candidate" ? "You" : "";
+  div.innerHTML = (tag ? `<span class="tag">${tag}</span>` : "") + formatText(text);
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function sendTurn() {
+  const input = document.getElementById("msg-input");
+  const message = input.value.trim();
+  if (!message || !state.sessionId) return;
+  const wants = document.getElementById("wants-advance");
+  const btn = document.getElementById("send-btn");
+
+  addMessage("candidate", message);
+  input.value = ""; btn.disabled = true; btn.textContent = "Thinking…";
+  try {
+    const data = await api("/interview/turn", { method: "POST",
+      body: { session_id: state.sessionId, message, wants_advance: wants.checked } });
+    wants.checked = false;
+    addMessage("interviewer", data.message);
+    if (data.advanced) { state.stage = data.stage; renderStageRail(); }
+  } catch (e) {
+    toast(e.message.includes("503") || e.message.includes("failed after retries")
+      ? "The interviewer is overloaded — wait a moment and resend." : e.message);
+  } finally { btn.disabled = false; btn.textContent = "Send"; }
+}
+
+/* ---------- code running ---------- */
+async function runCode() {
+  const code = document.getElementById("editor").value;
+  if (!code.trim() || !state.sessionId) return;
+  const btn = document.getElementById("run-btn");
+  btn.disabled = true; btn.textContent = "Running…";
+  try {
+    const report = await api("/interview/run-code", { method: "POST",
+      body: { session_id: state.sessionId, code } });
+    const out = document.getElementById("run-output");
+    out.classList.remove("hidden");
+    out.innerHTML = `<div>${report.passed}/${report.total} test cases passed</div>` +
+      report.results.map(r => r.passed
+        ? `<div class="pass">case ${r.case}: PASS</div>`
+        : `<div class="fail">case ${r.case}: ${r.timed_out ? "TIMED OUT" :
+            `FAIL — expected ${escapeHtml(r.expected)}, got ${escapeHtml(r.actual || "(nothing)")}`}` +
+            (r.stderr ? `<br>&nbsp;&nbsp;${escapeHtml(r.stderr.slice(0, 200))}` : "") + `</div>`
+      ).join("");
+    addMessage("system", `Code run: ${report.passed}/${report.total} passed — the interviewer will see this.`);
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = "Run tests"; }
+}
+
+function insertTab(el) {
+  const s = el.selectionStart;
+  el.value = el.value.slice(0, s) + "    " + el.value.slice(el.selectionEnd);
+  el.selectionStart = el.selectionEnd = s + 4;
+}
+
+/* ---------- scorecard ---------- */
+async function endInterview() {
+  if (!state.sessionId) return;
+  const btn = document.getElementById("end-btn");
+  btn.disabled = true; btn.textContent = "Scoring…";
+  try {
+    const card = await api("/interview/end", { method: "POST", body: { session_id: state.sessionId } });
+    const dims = ["problem_solving", "optimization", "communication", "code_quality"];
+    document.getElementById("score-rows").innerHTML = dims.map(d => `
+      <div class="score-row">
+        <span>${d.replace("_", " ")}</span>
+        <div class="bars">${[1,2,3,4,5].map(i =>
+          `<div class="bar ${i <= card[d] ? "on" : ""}"></div>`).join("")}</div>
+      </div>`).join("");
+    document.getElementById("score-feedback").textContent = card.feedback;
+    document.getElementById("overlay").classList.remove("hidden");
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = "End interview"; }
+}
+
+function backToProblems() {
+  document.getElementById("overlay").classList.add("hidden");
+  state.sessionId = null; state.stage = null;
+  loadProblems();
+}
+
+/* ---------- text helpers ---------- */
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+/* escape first, then allow **bold** only — safe minimal formatting */
+function formatText(s) {
+  return escapeHtml(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+}
+
+/* ---------- boot ---------- */
+if (state.token) enterApp();
+</script>
+</body>
+</html>
