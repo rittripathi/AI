@@ -1,9 +1,4 @@
-"""Tests for the code runner, scorecard parsing and auth helpers.
 
-Run with either:
-    pytest tests/
-    python -m tests.test_runner
-"""
 from app.auth import create_token, hash_password, verify_password, verify_token
 from app.llm import FakeLLM
 from app.problems import PROBLEMS_BY_ID
@@ -38,7 +33,7 @@ raise ValueError("boom")
 """
 
 
-# ---------- runner ----------
+
 
 def test_correct_solution_passes_all_cases():
     report = run_code(CORRECT_TWO_SUM, TWO_SUM["test_cases"])

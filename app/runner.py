@@ -1,27 +1,4 @@
-"""Code runner: executes the candidate's Python against a problem's test cases.
 
-Two modes, chosen by the RUNNER env var:
-
-  subprocess (default) — runs `python -I solution.py` in a temp dir with a
-      hard timeout. `-I` is isolated mode: ignores environment variables and
-      the user's site-packages. Fine for local development where you are the
-      only user of your own machine.
-
-  docker — each run gets a throwaway container with the strongest cheap
-      isolation flags Docker offers:
-        --network none      no internet, no calling home
-        --memory 128m       can't eat your RAM
-        --cpus 0.5          can't peg your CPU
-        --pids-limit 64     kills fork bombs
-        --read-only         container filesystem is immutable
-        -v tmpdir:/code:ro  the code itself is mounted read-only
-        --user nobody       not root inside the container
-      plus the same wall-clock timeout. This is the "how do you safely run
-      untrusted code" system-design talking point; the honest limits (shared
-      kernel; gVisor/Firecracker are the at-scale answer) are in the README.
-
-Pure standard library, so tests/test_runner.py runs anywhere.
-"""
 import subprocess
 import sys
 import tempfile
@@ -65,7 +42,7 @@ def _run_once_docker(code_dir: Path, stdin_text: str) -> tuple[str, str, bool]:
             input=stdin_text,
             capture_output=True,
             text=True,
-            # generous extra headroom for container start-up
+            
             timeout=config.RUN_TIMEOUT_SECONDS + 10,
         )
         return proc.stdout, proc.stderr, False
@@ -99,8 +76,7 @@ def run_code(code: str, test_cases: list[dict]) -> dict:
                 "timed_out": timed_out,
                 "expected": expected,
                 "actual": actual if not timed_out else "(timed out)",
-                # stderr helps candidates debug; cap it so a traceback flood
-                # doesn't blow up the transcript.
+                
                 "stderr": stderr.strip()[:500],
             })
 
@@ -109,8 +85,7 @@ def run_code(code: str, test_cases: list[dict]) -> dict:
 
 
 def summarize_for_transcript(report: dict) -> str:
-    """Short text version of a run, appended to the transcript so the
-    interviewer 'sees' the run on the next turn."""
+
     lines = [f"Code run: {report['passed']}/{report['total']} test cases passed."]
     for r in report["results"]:
         if r["passed"]:

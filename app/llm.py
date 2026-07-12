@@ -1,14 +1,4 @@
-"""LLM adapter.
 
-One tiny interface — `chat(messages) -> str` — with two implementations:
-
-  GroqLLM : calls Groq's free OpenAI-compatible API (real interviews).
-  FakeLLM : returns scripted responses (tests / offline development).
-
-Because the engine only ever sees this interface, swapping providers
-(OpenAI, Anthropic, a local model) means writing one new class here and
-touching nothing else. That is the whole point of the adapter pattern.
-"""
 from . import config
 
 
@@ -18,8 +8,6 @@ class LLMError(Exception):
 
 class GroqLLM:
     def __init__(self):
-        # Imported lazily so the rest of the app (and all tests) work even
-        # when the `openai` package isn't installed.
         from openai import OpenAI
 
         if not config.GROQ_API_KEY:
@@ -42,18 +30,13 @@ class GroqLLM:
                     max_tokens=700,
                 )
                 return response.choices[0].message.content or ""
-            except Exception as e:  # noqa: BLE001 - we re-raise as LLMError below
+            except Exception as e: 
                 last_error = e
                 time.sleep(1.5 * (attempt + 1))
         raise LLMError(f"LLM request failed after retries: {last_error}")
 
 
 class FakeLLM:
-    """Deterministic stand-in for tests.
-
-    Give it a list of canned responses; each `chat` call pops the next one.
-    If the script runs out it repeats the last response, so long loops are safe.
-    """
 
     def __init__(self, scripted_responses: list[str]):
         self.scripted = list(scripted_responses)
@@ -67,7 +50,6 @@ class FakeLLM:
 
 
 def get_llm():
-    """Factory used by the API layer: pick the provider from config."""
     if config.LLM_PROVIDER == "fake":
         return FakeLLM(['{"stage_goal_met": true, "message": "(fake interviewer) Understood, let\'s continue."}'])
     return GroqLLM()

@@ -1,11 +1,4 @@
-"""Final evaluation: turn a finished interview into a structured scorecard.
 
-One LLM call over the transcript (with stage labels) plus the final code.
-The model returns JSON; application code validates it — every score is
-clamped to 1..5 and defaulted to 3 if missing — so a malformed model reply
-can never corrupt the database. Same "LLM proposes, code disposes" pattern
-as the engine.
-"""
 import json
 
 DIMENSIONS = ["problem_solving", "optimization", "communication", "code_quality"]

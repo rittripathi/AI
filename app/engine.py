@@ -1,20 +1,4 @@
-"""The interview engine — the heart of the project.
 
-One function matters: `take_turn`. Per candidate message it does exactly:
-
-  1. Build a prompt scoped to the CURRENT stage (instructions + only the
-     ground-truth fields that stage is allowed to see).
-  2. Make ONE structured LLM call that returns {"stage_goal_met", "message"}.
-  3. Decide the transition in application code:
-        advance if  goal met  OR  candidate asked to move on  OR  turn cap hit.
-
-The LLM never chooses the next stage. It only reports whether the current
-stage's goal was met; this file decides what that means.
-
-Pure standard-library Python (dataclasses + json). No web framework, no
-database — which is why tests/test_engine.py can exercise every transition
-with a FakeLLM and zero network.
-"""
 import json
 from dataclasses import dataclass, field
 
@@ -79,7 +63,6 @@ def build_ground_truth_block(stage: str, problem: dict) -> str:
 
 
 def build_messages(inp: TurnInput) -> list[dict]:
-    """Assemble the full message list for the LLM call."""
     at_cap = inp.turns_in_stage + 1 >= config.MAX_TURNS_PER_STAGE
     system = SYSTEM_TEMPLATE.format(
         statement=inp.problem["statement"],
@@ -89,9 +72,7 @@ def build_messages(inp: TurnInput) -> list[dict]:
         final_turn_note=FINAL_TURN_NOTE if at_cap else "",
     )
     messages = [{"role": "system", "content": system}]
-    # Recent history only, to keep tokens bounded. Roles in our transcript are
-    # candidate / interviewer / system(run results); map them to the API's
-    # user / assistant roles.
+
     for entry in inp.history[-config.HISTORY_WINDOW:]:
         if entry["role"] == "interviewer":
             messages.append({"role": "assistant", "content": entry["content"]})
@@ -104,9 +85,6 @@ def build_messages(inp: TurnInput) -> list[dict]:
 
 
 def parse_llm_json(raw: str) -> dict:
-    """Parse the model's JSON. Models sometimes wrap JSON in prose or fences,
-    so fall back to the outermost {...}; if all parsing fails, degrade
-    gracefully: treat the raw text as the message and the goal as not met."""
     try:
         return json.loads(raw)
     except (json.JSONDecodeError, TypeError):
@@ -121,7 +99,6 @@ def parse_llm_json(raw: str) -> dict:
 
 
 def take_turn(inp: TurnInput, llm) -> TurnOutput:
-    """Run one full turn. See module docstring for the three steps."""
     raw = llm.chat(build_messages(inp))
     parsed = parse_llm_json(raw)
     goal_met = bool(parsed.get("stage_goal_met", False))
@@ -135,8 +112,6 @@ def take_turn(inp: TurnInput, llm) -> TurnOutput:
 
 
 def opening_message(problem: dict) -> str:
-    """The interviewer's first message when a session starts (no LLM call
-    needed — it's the same every time, so we save a token round-trip)."""
     return (
         f"Hi! I'm your interviewer today. We'll work through this problem together:\n\n"
         f"**{problem['title']}**\n\n{problem['statement']}\n\n"

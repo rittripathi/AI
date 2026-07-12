@@ -1,15 +1,7 @@
-"""Request/response schemas (Pydantic).
 
-These define the API contract and give free validation: a request missing a
-field or with the wrong type is rejected with a 422 before any of our code
-runs. Note what's absent from TurnRequest: no `stage`, no `history` — the
-server owns interview state, so the client can't tamper with the state
-machine or forge past messages.
-"""
 from pydantic import BaseModel, EmailStr, Field
 
 
-# --- auth ---
 class AuthRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
@@ -18,8 +10,6 @@ class AuthRequest(BaseModel):
 class TokenResponse(BaseModel):
     token: str
 
-
-# --- interview ---
 class StartRequest(BaseModel):
     problem_id: str
 

@@ -1,18 +1,4 @@
-"""API layer (FastAPI).
 
-This file is deliberately thin: it does HTTP, auth and persistence, and
-delegates all interview logic to the pure modules (engine, runner,
-scorecard). If you can explain this file plus engine.py, you can explain
-the whole system.
-
-The one flow worth memorising — POST /interview/turn:
-  1. load the session from the DB (server-side state: client sends only
-     session_id + message)
-  2. save the candidate's message to the transcript
-  3. engine.take_turn(...) -> ONE LLM call -> {message, stage_goal_met}
-  4. the engine's transition decision updates current_stage/turns_in_stage
-  5. save the interviewer's reply, commit, return
-"""
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pathlib import Path
@@ -32,7 +18,6 @@ init_db()
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
-# ---------- dependencies ----------
 
 def get_db():
     db = SessionLocal()
@@ -74,9 +59,6 @@ def load_history(db, session_id: str) -> list[dict]:
 def add_entry(db, session: InterviewSession, role: str, content: str):
     db.add(TranscriptEntry(session_id=session.id, role=role, content=content, stage=session.current_stage))
 
-
-# ---------- basic routes ----------
-
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -89,11 +71,9 @@ def index():
 
 @app.get("/problems")
 def list_problems():
-    # public_view strips ground truth — never leak the answers to the client
     return [public_view(p) for p in PROBLEMS]
 
 
-# ---------- auth ----------
 
 @app.post("/auth/register", response_model=TokenResponse)
 def register(body: AuthRequest, db=Depends(get_db)):
@@ -109,12 +89,11 @@ def register(body: AuthRequest, db=Depends(get_db)):
 def login(body: AuthRequest, db=Depends(get_db)):
     user = db.query(User).filter(User.email == body.email).first()
     if not user or not auth.verify_password(body.password, user.password_hash):
-        # Same error either way, so attackers can't probe which emails exist.
+
         raise HTTPException(status_code=401, detail="Invalid email or password")
     return TokenResponse(token=auth.create_token(user.id))
 
 
-# ---------- interview ----------
 
 @app.post("/interview/start", response_model=StartResponse)
 def start_interview(body: StartRequest, user=Depends(get_current_user), db=Depends(get_db)):
@@ -124,7 +103,7 @@ def start_interview(body: StartRequest, user=Depends(get_current_user), db=Depen
 
     session = InterviewSession(user_id=user.id, problem_id=problem["id"])
     db.add(session)
-    db.flush()  # assigns session.id before we reference it below
+    db.flush()  
 
     opening = engine.opening_message(problem)
     add_entry(db, session, "interviewer", opening)
@@ -154,13 +133,9 @@ def interview_turn(body: TurnRequest, user=Depends(get_current_user), db=Depends
     try:
         result = engine.take_turn(turn_input, get_llm())
     except LLMError as e:
-        # 503 = "try again shortly", the honest answer when a free tier
-        # rate-limits us. The candidate's message was not committed, so
-        # retrying is safe.
         db.rollback()
         raise HTTPException(status_code=503, detail=str(e))
 
-    # Apply the engine's decision to server-side state.
     if result.advanced:
         session.current_stage = result.stage
         session.turns_in_stage = 0
@@ -183,8 +158,7 @@ def run_code(body: RunCodeRequest, user=Depends(get_current_user), db=Depends(ge
     report = runner.run_code(body.code, problem["test_cases"])
 
     db.add(CodeSnapshot(session_id=session.id, code=body.code, run_results=report))
-    # Append a summary to the transcript so the interviewer "sees" this run
-    # on the candidate's next turn — no extra LLM call needed now.
+    
     add_entry(db, session, "system", runner.summarize_for_transcript(report))
     db.commit()
     return report
@@ -196,7 +170,7 @@ def end_interview(body: EndRequest, user=Depends(get_current_user), db=Depends(g
     problem = PROBLEMS_BY_ID[session.problem_id]
 
     existing = db.query(Scorecard).filter(Scorecard.session_id == session.id).first()
-    if existing:  # idempotent: ending twice returns the same scorecard
+    if existing:  
         return _scorecard_response(existing)
 
     transcript = load_history(db, session.id)
@@ -233,9 +207,7 @@ def _scorecard_response(card: Scorecard) -> ScorecardResponse:
 
 @app.get("/progress")
 def progress(user=Depends(get_current_user), db=Depends(get_db)):
-    """Averages across all of the user's scorecards + their weakest dimension.
-    Computed on read — at portfolio scale a query over your own scorecards is
-    instant, and it can't drift out of sync the way a cached aggregate can."""
+
     cards = db.query(Scorecard).filter(Scorecard.user_id == user.id).all()
     if not cards:
         return {"sessions_completed": 0, "averages": {}, "weakest_area": None}

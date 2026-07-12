@@ -1,20 +1,4 @@
-"""The problem bank.
 
-Kept as plain Python data (not a database table) so the ground truth is easy
-to read, review and extend. Adding a problem = adding one dict here.
-
-Fields:
-  statement        — what the candidate sees (includes I/O format, since the
-                     runner feeds stdin and compares stdout).
-  brute_force_approach, optimal_approach, brute_complexity,
-  optimal_complexity, edge_cases
-                   — ground truth injected into stage prompts so the LLM
-                     judges answers accurately instead of guessing.
-  test_cases       — list of {stdin, expected_stdout} used by the code runner.
-
-The API layer must NEVER send the ground-truth fields to the client:
-see `public_view()` at the bottom.
-"""
 
 PROBLEMS = [
     {

@@ -1,18 +1,3 @@
-"""The interview state machine.
-
-This file IS the core idea of the project: the interview is an ordered list of
-stages, and application code (not the LLM) decides when to move forward.
-
-Each stage defines:
-  - instructions: a tightly scoped prompt telling the LLM what its ONLY job is
-    right now.
-  - ground_truth_fields: which fields from the problem's ground truth the LLM
-    is allowed to see in this stage. This is the answer-leakage guard: during
-    CLARIFY the model doesn't even know the optimal approach, so it cannot be
-    tricked into revealing it.
-
-Pure standard-library Python: no framework imports, fully unit-testable.
-"""
 
 STAGE_ORDER = [
     "CLARIFY",
